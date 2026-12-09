@@ -5,6 +5,7 @@ import {
   ApiService, Me, Bien, Appartement, Proprietaire, Entreprise, Tache, Frais,
 } from '../../core/api.service';
 import { ouvrirFacture } from '../../core/facture-blob';
+import { messageErreur } from '../../core/message-erreur';
 
 type Responsable = 'aucun' | 'proprietaire' | 'entreprise';
 
@@ -26,6 +27,8 @@ export class TachesComponent implements OnInit {
   taches = signal<Tache[]>([]);
   loading = signal(true);
   error = signal<string | null>(null);
+  /** Refus d'un enregistrement, affiché DANS la fenêtre (le bandeau de page reste caché derrière). */
+  erreurModal = signal<string | null>(null);
   expandedId = signal<number | null>(null);
 
   filterBienId: number | '' = '';
@@ -87,6 +90,7 @@ export class TachesComponent implements OnInit {
     };
     this.responsableType = 'aucun';
     this.editingTache.set(null);
+    this.erreurModal.set(null);
     this.showTacheModal.set(true);
   }
 
@@ -94,6 +98,7 @@ export class TachesComponent implements OnInit {
     this.tacheForm = { ...t };
     this.responsableType = t.proprietaire_responsable ? 'proprietaire' : t.entreprise_responsable ? 'entreprise' : 'aucun';
     this.editingTache.set(t);
+    this.erreurModal.set(null);
     this.showTacheModal.set(true);
   }
 
@@ -107,7 +112,7 @@ export class TachesComponent implements OnInit {
     const obs = id ? this.api.updateTache(id, this.tacheForm) : this.api.createTache(this.tacheForm);
     obs.subscribe({
       next: () => { this.showTacheModal.set(false); this.load(); },
-      error: err => this.error.set(err?.error?.non_field_errors?.[0] ?? "Échec de l'enregistrement de la tâche."),
+      error: err => this.erreurModal.set(messageErreur(err, "Échec de l'enregistrement de la tâche.")),
     });
   }
 
@@ -129,6 +134,7 @@ export class TachesComponent implements OnInit {
       this.fraisForm = { tache: t.id, libelle: '', montant_fixe: 0, taux_horaire: 0, payeur: 'proprietaire', proprietaire_payeur: monId };
     }
     this.editingFrais.set(null);
+    this.erreurModal.set(null);
     this.showFraisModal.set(true);
   }
 
@@ -137,6 +143,7 @@ export class TachesComponent implements OnInit {
     this.fraisFile = null;
     this.fraisForm = { ...f };
     this.editingFrais.set(f);
+    this.erreurModal.set(null);
     this.showFraisModal.set(true);
   }
 
@@ -152,7 +159,7 @@ export class TachesComponent implements OnInit {
       : this.api.createFrais(this.fraisForm, this.fraisFile);
     obs.subscribe({
       next: () => { this.showFraisModal.set(false); this.load(); },
-      error: err => this.error.set(err?.error?.non_field_errors?.[0] ?? "Échec de l'enregistrement du frais."),
+      error: err => this.erreurModal.set(messageErreur(err, "Échec de l'enregistrement du frais.")),
     });
   }
 

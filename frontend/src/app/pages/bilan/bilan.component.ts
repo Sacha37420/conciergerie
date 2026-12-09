@@ -4,6 +4,7 @@ import { KeycloakService } from '../../core/keycloak.service';
 import {
   ApiService, Bien, Bilan, ApportInitial, VersementRevenu,
 } from '../../core/api.service';
+import { messageErreur } from '../../core/message-erreur';
 
 @Component({
   selector: 'app-bilan',
@@ -23,6 +24,8 @@ export class BilanComponent implements OnInit {
   versements = signal<VersementRevenu[]>([]);
   loading = signal(true);
   error = signal<string | null>(null);
+  /** Refus d'un enregistrement, affiché DANS la fenêtre (le bandeau de page reste caché derrière). */
+  erreurModal = signal<string | null>(null);
 
   showVersementModal = signal(false);
   versementForm: Partial<VersementRevenu> = {};
@@ -31,6 +34,11 @@ export class BilanComponent implements OnInit {
   apportForm: Partial<ApportInitial> = {};
 
   get isManager(): boolean { return this.kc.isManager; }
+
+  /** Quote-part lisible : le JSON la rend avec toutes ses décimales (33,333333…). */
+  pourcentage(valeur: number | string): string {
+    return `${Number(valeur).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} %`;
+  }
 
   nomProprietaire(id: number): string {
     return this.bilan()?.proprietaires.find(p => p.proprietaire_id === id)?.proprietaire_nom ?? '—';
@@ -65,13 +73,14 @@ export class BilanComponent implements OnInit {
       bien: this.selectedBienId!, proprietaire: proprietaireId, montant: 0,
       date_versement: new Date().toISOString().slice(0, 10), moyen_paiement: 'virement', notes: '',
     };
+    this.erreurModal.set(null);
     this.showVersementModal.set(true);
   }
 
   saveVersement(): void {
     this.api.createVersementRevenu(this.versementForm).subscribe({
       next: () => { this.showVersementModal.set(false); this.loadBilan(); },
-      error: () => this.error.set("Échec de l'enregistrement du versement."),
+      error: err => this.erreurModal.set(messageErreur(err, "Échec de l'enregistrement du versement.")),
     });
   }
 
@@ -82,13 +91,14 @@ export class BilanComponent implements OnInit {
       bien: this.selectedBienId!, proprietaire: proprietaireId, montant: 0,
       date: new Date().toISOString().slice(0, 10), notes: '',
     };
+    this.erreurModal.set(null);
     this.showApportModal.set(true);
   }
 
   saveApport(): void {
     this.api.createApportInitial(this.apportForm).subscribe({
       next: () => { this.showApportModal.set(false); this.loadBilan(); },
-      error: () => this.error.set("Échec de l'enregistrement de l'apport."),
+      error: err => this.erreurModal.set(messageErreur(err, "Échec de l'enregistrement de l'apport.")),
     });
   }
 

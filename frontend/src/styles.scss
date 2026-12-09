@@ -169,7 +169,8 @@ code, pre, .mono { font-family: var(--font-mono); }
   &-primary { background: var(--accent); color: var(--accent-on); &:hover { background: var(--accent-deep); } }
   &-danger  { background: var(--danger); color: var(--accent-on); &:hover { opacity: 0.85; } }
   &-secondary { background: var(--border); color: var(--text); &:hover { opacity: 0.85; } }
-  &-sm { min-height: 32px; padding: 4px 10px; font-size: var(--text-xs); }
+  // Cible tactile Foyer : 44 px de haut, même pour les petits boutons.
+  &-sm { min-height: 44px; padding: 4px 10px; font-size: var(--text-xs); }
 }
 
 /* ── Tableaux ─────────────────────────────────────────────────── */

@@ -142,6 +142,10 @@ class ReservationSerializer(serializers.ModelSerializer):
                 "Le revenu du séjour et sa date d'encaissement doivent être renseignés ensemble "
                 '(l\'un détermine quand ce revenu entre dans le grand livre du bilan).'
             )
+        date_debut = attrs.get('date_debut', getattr(self.instance, 'date_debut', None))
+        date_fin = attrs.get('date_fin', getattr(self.instance, 'date_fin', None))
+        if date_debut and date_fin and date_fin < date_debut:
+            raise serializers.ValidationError('La date de fin du séjour précède sa date de début.')
         return attrs
 
     def get_parts_proprietaires(self, obj):
@@ -306,13 +310,33 @@ class RemboursementSerializer(serializers.ModelSerializer):
     def validate(self, attrs):
         proprietaire = attrs.get('proprietaire', getattr(self.instance, 'proprietaire', None))
         frais_list = attrs.get('frais')
+        # Changer seulement le bénéficiaire : les frais déjà liés sont revérifiés.
+        if frais_list is None and self.instance is not None and 'proprietaire' in attrs:
+            frais_list = list(self.instance.frais.all())
         if frais_list:
             for f in frais_list:
                 if f.payeur != 'proprietaire' or f.proprietaire_payeur_id != getattr(proprietaire, 'id', None):
                     raise serializers.ValidationError(
                         f"Le frais « {f.libelle} » n'a pas été avancé par ce propriétaire."
                     )
+                # Chaque remboursement retire ses frais du capital du bien
+                # (api/bilan.py) : un frais remboursé deux fois y compterait double.
+                autres = f.remboursements.all()
+                if self.instance is not None:
+                    autres = autres.exclude(pk=self.instance.pk)
+                if autres.exists():
+                    raise serializers.ValidationError(f"Le frais « {f.libelle} » est déjà remboursé.")
         return attrs
+
+
+def _verifier_part_dans_le_bien(serializer, attrs):
+    """Un apport ou un versement touche le capital d'un propriétaire DANS ce
+    bien : sans part, ce capital n'apparaît sur aucune ligne du bilan, mais
+    entre dans le total — les quotes-parts affichées ne font plus 100 %."""
+    bien = attrs.get('bien', getattr(serializer.instance, 'bien', None))
+    proprietaire = attrs.get('proprietaire', getattr(serializer.instance, 'proprietaire', None))
+    if bien and proprietaire and not PartProprietaire.objects.filter(bien=bien, proprietaire=proprietaire).exists():
+        raise serializers.ValidationError(f"{proprietaire.nom} n'a pas de part dans le bien « {bien.nom} ».")
 
 
 class ApportInitialSerializer(serializers.ModelSerializer):
@@ -320,6 +344,10 @@ class ApportInitialSerializer(serializers.ModelSerializer):
         model = ApportInitial
         fields = ['id', 'bien', 'proprietaire', 'montant', 'date', 'notes', 'created_by', 'created_at']
         read_only_fields = ['created_by', 'created_at']
+
+    def validate(self, attrs):
+        _verifier_part_dans_le_bien(self, attrs)
+        return attrs
 
 
 class VersementRevenuSerializer(serializers.ModelSerializer):
@@ -330,3 +358,7 @@ class VersementRevenuSerializer(serializers.ModelSerializer):
             'moyen_paiement', 'notes', 'created_by', 'created_at',
         ]
         read_only_fields = ['created_by', 'created_at']
+
+    def validate(self, attrs):
+        _verifier_part_dans_le_bien(self, attrs)
+        return attrs
