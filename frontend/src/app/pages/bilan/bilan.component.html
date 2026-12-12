@@ -57,7 +57,7 @@
             <tr>
               <td><strong>{{ l.proprietaire_nom }}</strong></td>
               <td><strong>{{ l.capital }} €</strong></td>
-              <td>{{ l.quote_part_pct !== null ? l.quote_part_pct + '%' : '—' }}</td>
+              <td>{{ l.quote_part_pct !== null ? pourcentage(l.quote_part_pct) : '—' }}</td>
               @if (isManager) {
                 <td class="actions">
                   <button class="btn btn-secondary btn-sm" (click)="openApport(l.proprietaire_id)">+ Apport</button>
@@ -130,6 +130,7 @@
     <div class="modal" (click)="$event.stopPropagation()">
       <h3>Enregistrer un versement de revenus</h3>
       <form (ngSubmit)="saveVersement()">
+        @if (erreurModal()) { <div class="alert alert-danger" role="alert">{{ erreurModal() }}</div> }
         <div class="form-group">
           <label>Montant (€) *</label>
           <input [(ngModel)]="versementForm.montant" name="montant" type="number" step="0.01" required />
@@ -167,6 +168,7 @@
     <div class="modal" (click)="$event.stopPropagation()">
       <h3>Ajouter un apport initial</h3>
       <form (ngSubmit)="saveApport()">
+        @if (erreurModal()) { <div class="alert alert-danger" role="alert">{{ erreurModal() }}</div> }
         <div class="form-group">
           <label>Montant (€) *</label>
           <input [(ngModel)]="apportForm.montant" name="montant" type="number" step="0.01" required />

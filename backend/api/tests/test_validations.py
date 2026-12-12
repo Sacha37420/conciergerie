@@ -3,7 +3,7 @@ from decimal import Decimal
 
 from django.test import override_settings
 
-from api.models import Bien, Frais, PartProprietaire, Reservation, Tache
+from api.models import ApportInitial, Bien, Frais, PartProprietaire, Remboursement, Reservation, Tache, VersementRevenu
 from .base import Base
 
 
@@ -36,6 +36,17 @@ class ValidationTests(Base):
         self.refuse(self.gina.patch(url, {'montant_revenu': None}, format='json'), 'renseignés ensemble')
         self.assertEqual(self.gina.patch(url, {'montant_revenu': None, 'date_paiement': None},
                                          format='json').status_code, 200)
+
+    def test_reservation_la_fin_ne_precede_pas_le_debut(self):
+        self.refuse(self._reservation(date_debut='2026-05-04', date_fin='2026-05-01'), 'précède')
+        self.assertEqual(Reservation.objects.count(), 0)
+        resp = self._reservation()
+        self.assertEqual(resp.status_code, 201)
+        url = f"/api/reservations/{resp.json()['id']}/"
+        # Modification partielle : l'autre borne est relue en base.
+        self.refuse(self.gina.patch(url, {'date_fin': '2026-04-30'}, format='json'), 'précède')
+        self.refuse(self.gina.patch(url, {'date_debut': '2026-05-05'}, format='json'), 'précède')
+        self.assertEqual(self.gina.patch(url, {'date_fin': '2026-05-01'}, format='json').status_code, 200)
 
     def test_reservation_l_uid_externe_ne_s_ecrit_pas_par_l_api(self):
         # Clé d'upsert de la synchronisation iCal : l'écrire à la main ferait
@@ -126,6 +137,50 @@ class ValidationTests(Base):
         self.assertEqual(resp.json()['created_by'], 'gina@ssolab.local')
         self.assertTrue(d_alice.est_rembourse)
         self.assertFalse(d_bob.est_rembourse)
+
+    def test_un_frais_n_est_rembourse_qu_une_fois(self):
+        # Chaque remboursement retire ses frais du capital du bien : deux
+        # remboursements du même frais compteraient la dépense deux fois.
+        tache = Tache.objects.create(bien=self.maison, titre='T')
+        avance = Frais.objects.create(tache=tache, libelle='Avance Alice', montant_fixe=10,
+                                      payeur='proprietaire', proprietaire_payeur=self.p_alice)
+        corps = {'proprietaire': self.p_alice.pk, 'frais': [avance.pk], 'montant': '10.00',
+                 'date_versement': '2026-05-01'}
+        premier = self.gina.post('/api/remboursements/', corps, format='json')
+        self.assertEqual(premier.status_code, 201)
+        self.refuse(self.gina.post('/api/remboursements/', corps, format='json'), 'déjà remboursé')
+        self.assertEqual(Remboursement.objects.count(), 1)
+        # Le remboursement existant reste modifiable avec ses propres frais.
+        url = f"/api/remboursements/{premier.json()['id']}/"
+        self.assertEqual(self.gina.patch(url, {'frais': [avance.pk], 'notes': 'ok'}, format='json').status_code, 200)
+
+    def test_changer_le_beneficiaire_reverifie_les_frais_lies(self):
+        tache = Tache.objects.create(bien=self.maison, titre='T')
+        avance = Frais.objects.create(tache=tache, libelle='Avance Alice', montant_fixe=10,
+                                      payeur='proprietaire', proprietaire_payeur=self.p_alice)
+        remb = Remboursement.objects.create(proprietaire=self.p_alice, montant=10, date_versement='2026-05-01')
+        remb.frais.add(avance)
+        self.refuse(self.gina.patch(f'/api/remboursements/{remb.pk}/', {'proprietaire': self.p_bob.pk},
+                                    format='json'), 'Avance Alice')
+        remb.refresh_from_db()
+        self.assertEqual(remb.proprietaire, self.p_alice)
+
+    def test_apport_et_versement_seulement_pour_un_proprietaire_du_bien(self):
+        # Chloé n'a de part que dans le Chalet : son capital dans la Maison
+        # n'apparaîtrait sur aucune ligne du bilan, mais gonflerait le total.
+        apport = {'bien': self.maison.pk, 'proprietaire': self.p_chloe.pk, 'montant': '500.00', 'date': '2026-05-01'}
+        versement = {'bien': self.maison.pk, 'proprietaire': self.p_chloe.pk, 'montant': '50.00',
+                     'date_versement': '2026-05-01'}
+        self.refuse(self.gina.post('/api/apports-initiaux/', apport, format='json'), "pas de part")
+        self.refuse(self.gina.post('/api/versements-revenu/', versement, format='json'), "pas de part")
+        self.assertEqual((ApportInitial.objects.count(), VersementRevenu.objects.count()), (0, 0))
+        resp = self.gina.post('/api/apports-initiaux/', {**apport, 'proprietaire': self.p_alice.pk}, format='json')
+        self.assertEqual(resp.status_code, 201)
+        self.assertEqual(self.gina.post('/api/versements-revenu/', {**versement, 'proprietaire': self.p_bob.pk},
+                                        format='json').status_code, 201)
+        # Déplacer l'apport vers un bien où Alice n'a pas de part : refusé aussi.
+        self.refuse(self.gina.patch(f"/api/apports-initiaux/{resp.json()['id']}/", {'bien': self.chalet.pk},
+                                    format='json'), "pas de part")
 
     # ── Parts et biens ──────────────────────────────────────────────────────
 

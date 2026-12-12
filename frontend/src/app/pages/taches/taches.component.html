@@ -134,6 +134,7 @@
     <div class="modal modal-lg" (click)="$event.stopPropagation()">
       <h3>{{ editingTache() ? 'Modifier' : 'Nouvelle' }} tâche</h3>
       <form (ngSubmit)="saveTache()">
+        @if (erreurModal()) { <div class="alert alert-danger" role="alert">{{ erreurModal() }}</div> }
         <div class="form-group">
           <label>Titre *</label>
           <input [(ngModel)]="tacheForm.titre" name="titre" required />
@@ -240,6 +241,7 @@
     <div class="modal" (click)="$event.stopPropagation()">
       <h3>{{ editingFrais() ? 'Modifier' : 'Nouveau' }} frais</h3>
       <form (ngSubmit)="saveFrais()">
+        @if (erreurModal()) { <div class="alert alert-danger" role="alert">{{ erreurModal() }}</div> }
         <div class="form-group">
           <label>Libellé *</label>
           <input [(ngModel)]="fraisForm.libelle" name="libelle" required />

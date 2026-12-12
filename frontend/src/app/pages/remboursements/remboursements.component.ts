@@ -3,6 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { KeycloakService } from '../../core/keycloak.service';
 import { ApiService, Me, Proprietaire, Frais, Remboursement } from '../../core/api.service';
 import { ouvrirFacture } from '../../core/facture-blob';
+import { messageErreur } from '../../core/message-erreur';
 
 interface Groupe {
   proprietaire: Proprietaire;
@@ -27,6 +28,8 @@ export class RemboursementsComponent implements OnInit {
   historique = signal<Remboursement[]>([]);
   loading = signal(true);
   error = signal<string | null>(null);
+  /** Refus d'un enregistrement, affiché DANS la fenêtre (le bandeau de page reste caché derrière). */
+  erreurModal = signal<string | null>(null);
 
   selection = new Set<number>();
 
@@ -91,18 +94,21 @@ export class RemboursementsComponent implements OnInit {
     this.form = {
       proprietaire: groupe.proprietaire.id,
       frais: cible.map(f => f.id!),
-      montant: cible.reduce((s, f) => s + Number(f.montant_total ?? 0), 0),
+      // Arrondi au centime : une somme de flottants (10.10 + 20.20 = 30.299999…)
+      // était refusée par l'API (2 décimales au plus).
+      montant: Math.round(cible.reduce((s, f) => s + Number(f.montant_total ?? 0), 0) * 100) / 100,
       date_versement: new Date().toISOString().slice(0, 10),
       moyen_paiement: 'virement',
       notes: '',
     };
+    this.erreurModal.set(null);
     this.showModal.set(true);
   }
 
   save(): void {
     this.api.createRemboursement(this.form).subscribe({
       next: () => { this.showModal.set(false); this.selection.clear(); this.load(); },
-      error: () => this.error.set("Échec de l'enregistrement du remboursement."),
+      error: err => this.erreurModal.set(messageErreur(err, "Échec de l'enregistrement du remboursement.")),
     });
   }
 

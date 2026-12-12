@@ -91,6 +91,7 @@
     <div class="modal" (click)="$event.stopPropagation()">
       <h3>{{ editing() ? 'Modifier' : 'Nouvelle' }} réservation</h3>
       <form (ngSubmit)="save()">
+        @if (erreurModal()) { <div class="alert alert-danger" role="alert">{{ erreurModal() }}</div> }
         <div class="form-group">
           <label>Appartement *</label>
           <select [(ngModel)]="form.appartement" name="appartement" required>

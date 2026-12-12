@@ -2,6 +2,7 @@ import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { KeycloakService } from '../../core/keycloak.service';
 import { ApiService, Bien, Appartement, Reservation } from '../../core/api.service';
+import { messageErreur } from '../../core/message-erreur';
 
 @Component({
   selector: 'app-reservations',
@@ -18,6 +19,8 @@ export class ReservationsComponent implements OnInit {
   reservations = signal<Reservation[]>([]);
   loading = signal(true);
   error = signal<string | null>(null);
+  /** Refus d'un enregistrement, affiché DANS la fenêtre (le bandeau de page reste caché derrière). */
+  erreurModal = signal<string | null>(null);
   syncing = signal(false);
   syncLog = signal<string | null>(null);
 
@@ -68,12 +71,14 @@ export class ReservationsComponent implements OnInit {
       date_debut: '', date_fin: '', libelle: '', montant_revenu: null, date_paiement: null, notes: '',
     };
     this.editing.set(null);
+    this.erreurModal.set(null);
     this.showModal.set(true);
   }
 
   openEdit(item: Reservation): void {
     this.form = { ...item };
     this.editing.set(item);
+    this.erreurModal.set(null);
     this.showModal.set(true);
   }
 
@@ -84,7 +89,7 @@ export class ReservationsComponent implements OnInit {
       : this.api.createReservation(this.form as Reservation);
     obs.subscribe({
       next: () => { this.showModal.set(false); this.load(); },
-      error: () => this.error.set("Échec de l'enregistrement."),
+      error: err => this.erreurModal.set(messageErreur(err, "Échec de l'enregistrement de la réservation.")),
     });
   }
 
