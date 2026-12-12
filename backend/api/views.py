@@ -162,6 +162,25 @@ class PartProprietaireViewSet(viewsets.ModelViewSet):
         with transaction.atomic():
             serializer.save()
 
+    # Retirer une part alors que le propriétaire a des écritures sur ce bien
+    # les laisserait sans part : elles disparaîtraient des lignes du bilan
+    # mais gonfleraient son total (cf. la même règle à la création).
+    def perform_destroy(self, instance):
+        bien, proprietaire = instance.bien_id, instance.proprietaire_id
+        liees = []
+        if ApportInitial.objects.filter(bien_id=bien, proprietaire_id=proprietaire).exists():
+            liees.append('apports')
+        if VersementRevenu.objects.filter(bien_id=bien, proprietaire_id=proprietaire).exists():
+            liees.append('versements')
+        if (Tache.objects.filter(bien_id=bien, proprietaire_responsable_id=proprietaire).exists()
+                or Frais.objects.filter(tache__bien_id=bien, proprietaire_payeur_id=proprietaire).exists()):
+            liees.append('travaux ou frais avancés')
+        if liees:
+            raise ValidationError({'detail': (
+                f"Cette part ne peut pas être retirée : le propriétaire a des {', '.join(liees)} "
+                "sur ce bien. Supprimez-les ou réattribuez-les d'abord.")})
+        super().perform_destroy(instance)
+
 
 class AppartementViewSet(viewsets.ModelViewSet):
     serializer_class = AppartementSerializer
