@@ -191,6 +191,23 @@ class ValidationTests(Base):
         self.assertEqual(PartProprietaire.objects.filter(bien=self.maison).count(), 2)
         self.storage.add_member.assert_not_called()
 
+    def test_une_part_portant_des_ecritures_ne_se_retire_pas(self):
+        part = PartProprietaire.objects.get(bien=self.maison, proprietaire=self.p_alice)
+        url = f'/api/parts-proprietaire/{part.pk}/'
+        apport = ApportInitial.objects.create(bien=self.maison, proprietaire=self.p_alice,
+                                              montant=Decimal('100'), date='2026-05-01')
+        self.refuse(self.gina.delete(url), 'apports')
+        apport.delete()
+        VersementRevenu.objects.create(bien=self.maison, proprietaire=self.p_alice,
+                                       montant=Decimal('10'), date_versement='2026-05-01')
+        self.refuse(self.gina.delete(url), 'versements')
+        VersementRevenu.objects.all().delete()
+        Tache.objects.create(bien=self.maison, titre='Peinture', proprietaire_responsable=self.p_alice)
+        self.refuse(self.gina.delete(url), 'travaux')
+        self.assertTrue(PartProprietaire.objects.filter(pk=part.pk).exists())
+        Tache.objects.all().delete()
+        self.assertEqual(self.gina.delete(url).status_code, 204)
+
     def test_deux_proprietaires_ne_partagent_pas_un_email(self):
         # L'email EST l'identité du portail : un doublon donnerait à un
         # compte les biens d'un autre.
