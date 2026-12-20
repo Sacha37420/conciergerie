@@ -34,3 +34,6 @@ frontend/.angular/
 *.swp
 *.swo
 .DS_Store
+
+# Réservé au cadriciel (app-sync.sh refuse un commit qui le suit)
+.keycloak-client-opts
