@@ -220,6 +220,20 @@ class ClientStorageTests(SimpleTestCase):
             with self.assertRaises(storage_client.StorageClientError):
                 storage_client.delete(7, 'factures/a.pdf')
 
+    def test_chemin_echappe_dans_l_url_du_contenu(self):
+        """Le nom déposé fait partie du chemin : `%2F`, `?` et `#` y restent des caractères
+        du nom, jamais un séparateur, une requête ou un fragment."""
+        self.post.return_value = self.jeton
+        self.get.return_value = _rep(200)
+        self.delete.return_value = _rep(204)
+        chemin = 'factures/2026/12/abc-..%2F..%2Fautre?x=1#y.pdf'
+        attendu = ('http://storage.test/api/files/conciergerie-bien-7/content/'
+                   'factures/2026/12/abc-..%252F..%252Fautre%3Fx%3D1%23y.pdf')
+        storage_client.download(7, chemin)
+        self.assertEqual(self.get.call_args.args[0], attendu)
+        storage_client.delete(7, chemin)
+        self.assertEqual(self.delete.call_args.args[0], attendu)
+
     def test_ajout_d_un_membre_cree_d_abord_le_partage(self):
         appels = []
         self.get.side_effect = lambda url, **kw: appels.append(('GET', url)) or _rep(200)
