@@ -254,6 +254,18 @@ class FacturesTests(FraisBase):
             self.assertIn('abc-recu.pdf', resp['Content-Disposition'])
         self.storage.download.assert_called_with(self.maison.pk, 'factures/2026/05/abc-recu.pdf')
 
+    def test_nom_de_facture_avec_guillemet_ou_accents_dans_content_disposition(self):
+        frais = self.avance(self.p_alice, facture_path='factures/2026/05/abc-re"çu été.pdf')
+        amont = mock.Mock(headers={'Content-Type': 'application/pdf'})
+        amont.iter_content.return_value = iter([b'%PDF'])
+        self.storage.download.return_value = amont
+        resp = self.gina.get(f'/api/frais/{frais.pk}/facture/')
+        self.assertEqual(resp.status_code, 200)
+        disposition = resp['Content-Disposition']
+        self.assertTrue(disposition.startswith('inline;'))
+        self.assertNotIn('filename="abc-re"', disposition)    # guillemet non tronquant
+        self.assertIn("filename*=utf-8''", disposition)       # nom accentué encodé
+
     def test_une_facture_html_ou_svg_n_est_jamais_rendue_en_ligne(self):
         frais = self.avance(self.p_alice, facture_path='factures/2026/05/abc-piege.svg')
         for type_amont in ('image/svg+xml', 'text/html; charset=utf-8', 'application/xml'):
