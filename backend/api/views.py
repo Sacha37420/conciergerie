@@ -5,6 +5,7 @@ from django.core.management import call_command
 from django.db import transaction
 from django.http import StreamingHttpResponse
 from django.utils import timezone
+from django.utils.http import content_disposition_header
 from rest_framework import viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
@@ -361,8 +362,7 @@ class FraisViewSet(viewsets.ModelViewSet):
             upstream.iter_content(chunk_size=8192),
             content_type=content_type if en_ligne else 'application/octet-stream',
         )
-        disposition = 'inline' if en_ligne else 'attachment'
-        response['Content-Disposition'] = f'{disposition}; filename="{filename}"'
+        response['Content-Disposition'] = content_disposition_header(not en_ligne, filename)
         response['X-Content-Type-Options'] = 'nosniff'
         return response
 

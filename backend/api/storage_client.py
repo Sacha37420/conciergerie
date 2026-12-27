@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import logging
 import time
+from urllib.parse import quote
 
 import requests
 from django.conf import settings
@@ -98,6 +99,16 @@ def _headers() -> dict[str, str]:
     return {'Authorization': f'Bearer {_token()}'}
 
 
+def _content_url(bien_id: int, relative_path: str) -> str:
+    """URL du contenu d'un fichier du partage du bien. `relative_path` recopie le
+    nom de fichier choisi par le déposant (`_upload_facture`) : il est échappé,
+    comme dans `FraisSerializer.get_facture`. Laissés tels quels, un `%2F`, un `?`
+    ou un `#` dans ce nom faisaient lire ou supprimer, par le compte de service,
+    un autre chemin que le fichier déposé."""
+    return (f"{settings.STORAGE_INTERNAL_URL}/api/files/{_namespace(bien_id)}/content/"
+            f"{quote(relative_path, safe='/')}")
+
+
 def upload(bien_id: int, relative_path: str, fileobj, filename: str, content_type: str = '') -> dict:
     """Dépose `fileobj` dans le partage du bien, sous `relative_path`. Retourne
     le JSON de StoredFileSerializer (voir storage/backend/api/views.py)."""
@@ -117,7 +128,7 @@ def upload(bien_id: int, relative_path: str, fileobj, filename: str, content_typ
 def download(bien_id: int, relative_path: str) -> requests.Response:
     """Retourne la réponse streamée (`stream=True`) — à l'appelant de la
     consommer et de la fermer (cf. FraisViewSet.facture, StreamingHttpResponse)."""
-    url = f"{settings.STORAGE_INTERNAL_URL}/api/files/{_namespace(bien_id)}/content/{relative_path}"
+    url = _content_url(bien_id, relative_path)
     try:
         resp = requests.get(url, headers=_headers(), stream=True, timeout=_TIMEOUT)
     except requests.RequestException as exc:
@@ -128,7 +139,7 @@ def download(bien_id: int, relative_path: str) -> requests.Response:
 
 
 def delete(bien_id: int, relative_path: str) -> None:
-    url = f"{settings.STORAGE_INTERNAL_URL}/api/files/{_namespace(bien_id)}/content/{relative_path}"
+    url = _content_url(bien_id, relative_path)
     try:
         resp = requests.delete(url, headers=_headers(), timeout=_TIMEOUT)
     except requests.RequestException as exc:
