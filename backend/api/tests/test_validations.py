@@ -138,6 +138,20 @@ class ValidationTests(Base):
         self.assertTrue(d_alice.est_rembourse)
         self.assertFalse(d_bob.est_rembourse)
 
+    def test_l_api_dit_si_un_frais_est_rembourse(self):
+        # Lu par les pages Remboursements, Accueil et Tâches : absent, un frais remboursé restait réclamé.
+        tache = Tache.objects.create(bien=self.maison, titre='T')
+        rendu, du = (Frais.objects.create(tache=tache, libelle=nom, montant_fixe=10, payeur='proprietaire',
+                                          proprietaire_payeur=self.p_alice) for nom in ('Rendu', 'Dû'))
+        self.assertEqual(self.gina.post('/api/remboursements/', {
+            'proprietaire': self.p_alice.pk, 'frais': [rendu.pk], 'montant': '10.00',
+            'date_versement': '2026-05-01'}, format='json').status_code, 201)
+        attendu = {rendu.pk: True, du.pk: False}
+        liste = self.gina.get('/api/frais/').json()
+        self.assertEqual({f['id']: f['est_rembourse'] for f in liste if f['id'] in attendu}, attendu)
+        detail = self.gina.get(f'/api/taches/{tache.pk}/').json()['frais']
+        self.assertEqual({f['id']: f['est_rembourse'] for f in detail}, attendu)
+
     def test_un_frais_n_est_rembourse_qu_une_fois(self):
         # Chaque remboursement retire ses frais du capital du bien : deux
         # remboursements du même frais compteraient la dépense deux fois.

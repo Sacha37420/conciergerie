@@ -173,6 +173,7 @@ class ReservationSerializer(serializers.ModelSerializer):
 
 class FraisSerializer(serializers.ModelSerializer):
     montant_total = serializers.DecimalField(max_digits=10, decimal_places=2, read_only=True)
+    est_rembourse = serializers.BooleanField(read_only=True)
     proprietaire_payeur_detail = ProprietaireSerializer(source='proprietaire_payeur', read_only=True)
     # La facture n'est plus un FileField local (stockage délégué à l'app
     # storage, cf. api/storage_client.py) : écriture = champ multipart séparé,
@@ -187,7 +188,7 @@ class FraisSerializer(serializers.ModelSerializer):
         fields = [
             'id', 'tache', 'libelle', 'montant_fixe', 'taux_horaire', 'payeur',
             'proprietaire_payeur', 'proprietaire_payeur_detail', 'facture', 'facture_file',
-            'date_paiement', 'notes', 'montant_total', 'created_by', 'created_at',
+            'date_paiement', 'notes', 'montant_total', 'est_rembourse', 'created_by', 'created_at',
         ]
         read_only_fields = ['created_by', 'created_at']
 
