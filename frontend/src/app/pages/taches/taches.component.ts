@@ -109,7 +109,13 @@ export class TachesComponent implements OnInit {
 
   saveTache(): void {
     const id = this.editingTache()?.id;
-    const obs = id ? this.api.updateTache(id, this.tacheForm) : this.api.createTache(this.tacheForm);
+    // Un champ date vidé vaut '' : l'API n'accepte qu'une date ou null.
+    const tache = {
+      ...this.tacheForm,
+      date_prevue: this.tacheForm.date_prevue || null,
+      date_paiement: this.tacheForm.date_paiement || null,
+    };
+    const obs = id ? this.api.updateTache(id, tache) : this.api.createTache(tache);
     obs.subscribe({
       next: () => { this.showTacheModal.set(false); this.load(); },
       error: err => this.erreurModal.set(messageErreur(err, "Échec de l'enregistrement de la tâche.")),

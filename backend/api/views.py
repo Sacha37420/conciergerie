@@ -239,7 +239,7 @@ class TacheViewSet(viewsets.ModelViewSet):
     def get_queryset(self):
         qs = Tache.objects.select_related(
             'bien', 'appartement', 'proprietaire_responsable', 'entreprise_responsable',
-        ).prefetch_related('frais')
+        ).prefetch_related('frais__remboursements')
         if not is_manager(self.request):
             qs = qs.filter(bien__in=biens_du_proprietaire(self.request.user))
         bien_id = _filtre_id(self.request, 'bien')
@@ -269,7 +269,7 @@ class FraisViewSet(viewsets.ModelViewSet):
         return [IsAuthenticated(), IsManagerOrOwner()]
 
     def get_queryset(self):
-        qs = Frais.objects.select_related('tache__bien', 'proprietaire_payeur')
+        qs = Frais.objects.select_related('tache__bien', 'proprietaire_payeur').prefetch_related('remboursements')
         if not is_manager(self.request):
             qs = qs.filter(tache__bien__in=biens_du_proprietaire(self.request.user))
         tache_id = _filtre_id(self.request, 'tache')
